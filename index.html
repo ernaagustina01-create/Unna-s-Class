@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unna's Class - Absensi, Tugas, Ulangan &amp; Rekap</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header-konteks">
+    <div class="header-top">
+      <div class="brand-nav">
+        <h1>Unna's Class</h1>
+        <label class="nav-picker">
+          <span>Halaman:</span>
+          <select id="select-halaman" aria-label="Pilih halaman kegiatan">
+            <option value="absensi" selected>Absensi</option>
+            <option value="tugas">Tugas Harian</option>
+            <option value="ulangan">Ulangan (Multi-Bab)</option>
+            <option value="impor">Impor &amp; Template</option>
+            <option value="capaian">Capaian &amp; Rekap</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="aksi-cluster">
+        <span id="badge-koneksi" class="status-pill status-online" title="Status jaringan perangkat">
+          <span class="dot" aria-hidden="true"></span>
+          <span>Online</span>
+        </span>
+
+        <span id="badge-sync" class="status-pill status-synced" title="Status sinkronisasi ke Google Sheets">
+          Tersinkron
+        </span>
+
+        <div class="dropdown-aksi-wrap">
+          <button
+            type="button"
+            id="btn-dropdown-aksi"
+            class="btn-dropdown-aksi"
+            aria-expanded="false"
+            aria-controls="menu-dropdown-aksi"
+          >
+            <span aria-hidden="true">☰</span>
+            <span>Data &amp; Aksi</span>
+            <span class="caret" aria-hidden="true">▾</span>
+          </button>
+
+          <div id="menu-dropdown-aksi" class="menu-dropdown hidden" role="menu">
+            <button type="button" id="btn-ekspor-csv" class="menu-item" role="menuitem">
+              <span>📊</span>
+              <span>Ekspor Rekap CSV</span>
+            </button>
+            <button type="button" id="btn-ekspor-json" class="menu-item" role="menuitem">
+              <span>⬇</span>
+              <span>Ekspor Backup JSON</span>
+            </button>
+            <button type="button" id="btn-impor-json" class="menu-item" role="menuitem">
+              <span>⬆</span>
+              <span>Impor Backup JSON</span>
+            </button>
+            <input type="file" id="input-file-json" accept="application/json,.json" hidden />
+
+            <div class="menu-divider" role="separator"></div>
+
+            <button type="button" id="btn-push-cloud" class="menu-item" role="menuitem">
+              <span>☁↑</span>
+              <span>Simpan ke Sheets (Push)</span>
+            </button>
+            <button type="button" id="btn-pull-cloud" class="menu-item" role="menuitem">
+              <span>☁↓</span>
+              <span>Ambil dari Sheets (Pull)</span>
+            </button>
+
+            <div class="menu-divider" role="separator"></div>
+
+            <button type="button" id="btn-undo-sesi" class="menu-item" role="menuitem">
+              <span>↶</span>
+              <span>Undo Sesi Terakhir</span>
+            </button>
+            <button type="button" id="btn-buka-modal-reset" class="menu-item menu-item-bahaya" role="menuitem">
+              <span>↺</span>
+              <span>Reset Data Awal</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="tab-bar" aria-label="Navigasi halaman">
+      <button type="button" class="tab-btn aktif" data-page="absensi">Absensi</button>
+      <button type="button" class="tab-btn" data-page="tugas">Tugas Harian</button>
+      <button type="button" class="tab-btn" data-page="ulangan">Ulangan</button>
+      <button type="button" class="tab-btn" data-page="impor">Impor &amp; Template</button>
+      <button type="button" class="tab-btn" data-page="capaian">Capaian &amp; Rekap</button>
+    </nav>
+
+    <div class="konteks-grid">
+      <label>
+        Periode
+        <select id="periode"></select>
+      </label>
+
+      <label>
+        Kelas
+        <select id="kelas"></select>
+      </label>
+
+      <label>
+        Mapel
+        <select id="mapel"></select>
+      </label>
+
+      <label>
+        Tanggal Pertemuan Ini
+        <input type="date" id="tanggal" value="2026-12-24" />
+      </label>
+    </div>
+
+    <div class="konteks-actions">
+      <button type="button" id="btn-toggle-master-konteks" class="btn-sekunder">
+        Kelola Periode / Kelas / Mapel
+      </button>
+    </div>
+
+    <div id="panel-master-konteks" class="sub-panel hidden">
+      <div class="konteks-grid">
+        <label>
+          Daftar Periode (1 per baris)
+          <textarea id="textarea-master-periode" rows="3"></textarea>
+        </label>
+        <label>
+          Daftar Kelas (1 per baris)
+          <textarea id="textarea-master-kelas" rows="3"></textarea>
+        </label>
+        <label>
+          Daftar Mapel (1 per baris)
+          <textarea id="textarea-master-mapel" rows="3"></textarea>
+        </label>
+      </div>
+
+      <div class="konteks-grid arsip-grid">
+        <label>
+          Periode Tujuan (Tahun Ajaran Baru)
+          <input type="text" id="input-periode-baru" placeholder="Contoh: 2027/2028 Ganjil" />
+        </label>
+        <label class="inline-label arsip-check">
+          <input type="checkbox" id="checkbox-bersihkan-nilai-arsip" checked />
+          Kosongkan nilai ulangan &amp; status tugas saat ganti periode
+        </label>
+      </div>
+
+      <div class="excel-controls">
+        <span class="catatan-aturan">Tersimpan otomatis di perangkat ini &amp; ikut masuk ke Backup JSON.</span>
+        <div class="header-actions">
+          <button type="button" id="btn-arsipkan-ganti-periode" class="btn-sekunder">Arsipkan &amp; Ganti Periode</button>
+          <button type="button" id="btn-simpan-master-konteks" class="btn-utama">Simpan Pilihan</button>
+        </div>
+      </div>
+    </div>
+
+    <p id="info-konteks" class="info-konteks"></p>
+  </header>
+
+  <main class="container">
+    <!-- HALAMAN 1: ABSENSI -->
+    <section class="card page-section" data-page-section="absensi">
+      <div class="card-top">
+        <h2>Absensi Awal</h2>
+        <button type="button" id="btn-semua-hadir" class="btn-utama">Tandai Semua Hadir</button>
+      </div>
+      <p id="ringkasan-absen" class="ringkasan"></p>
+      <div id="daftar-absensi" class="daftar-siswa"></div>
+    </section>
+
+    <!-- HALAMAN 2: TUGAS HARIAN -->
+    <section class="card page-section hidden" data-page-section="tugas">
+      <div class="card-top">
+        <h2>Tugas Harian (Multi-Bab)</h2>
+        <button type="button" id="btn-master-tambah-tugas" class="btn-utama">+ Kolom Tugas</button>
+      </div>
+      <p class="catatan-aturan">
+        Edit judul tugas langsung di kartu siswa mana pun—perubahan otomatis berlaku ke seluruh siswa.
+      </p>
+      <div id="daftar-tugas" class="daftar-siswa"></div>
+    </section>
+
+    <!-- HALAMAN 3: ULANGAN MULTI-BAB -->
+    <section class="card page-section hidden" data-page-section="ulangan">
+      <div class="card-top">
+        <h2>Ulangan (Per Bab, 0–100)</h2>
+        <button type="button" id="btn-master-tambah-ulangan" class="btn-utama">+ Kolom Ulangan</button>
+      </div>
+      <p class="catatan-aturan">
+        Setiap bab ulangan punya judul yang bisa diedit (sinkron ke semua siswa) serta tanggal selesai/susulan.
+      </p>
+      <div id="daftar-ulangan" class="daftar-siswa"></div>
+    </section>
+
+    <!-- HALAMAN 4: IMPOR & TEMPLATE -->
+    <section class="card page-section hidden" data-page-section="impor">
+      <div class="card-top">
+        <h2>Impor &amp; Template Terpisah</h2>
+        <label class="inline-label">
+          Jenis Impor:
+          <select id="select-mode-impor">
+            <option value="siswa" selected>Daftar Siswa (Excel / CSV)</option>
+            <option value="nilai-ulangan">Nilai Ulangan (Google Form / CSV)</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="panel-impor-siswa" class="sub-panel">
+        <div class="card-top">
+          <h3>Template &amp; Impor Daftar Siswa</h3>
+          <div class="header-actions">
+            <button type="button" id="btn-unduh-template-csv" class="btn-sekunder">Unduh Template Siswa CSV</button>
+            <button type="button" id="btn-impor-csv" class="btn-sekunder">Pilih File CSV</button>
+            <input type="file" id="input-file-csv" accept=".csv,text/csv,text/plain" hidden />
+          </div>
+        </div>
+        <p class="catatan-aturan">
+          Format: <code>No,Nama</code> atau <code>No[Tab]Nama</code> atau 1 nama per baris.
+        </p>
+        <textarea
+          id="textarea-excel-siswa"
+          class="excel-textarea"
+          rows="6"
+          placeholder="01	Aditya Pratama&#10;02	Aulia Rahma&#10;03	Bagas Saputra"
+        ></textarea>
+        <div class="excel-controls">
+          <label class="inline-label">
+            Mode sinkron:
+            <select id="select-mode-siswa">
+              <option value="gabung" selected>Gabung &amp; Pertahankan Riwayat</option>
+              <option value="ganti">Ganti Total Daftar Siswa</option>
+            </select>
+          </label>
+          <button type="button" id="btn-terapkan-siswa" class="btn-utama">Terapkan Daftar Siswa</button>
+        </div>
+      </div>
+
+      <div id="panel-impor-ulangan" class="sub-panel hidden">
+        <div class="card-top">
+          <h3>Template &amp; Impor Nilai Ulangan</h3>
+          <div class="header-actions">
+            <button type="button" id="btn-unduh-template-ulangan" class="btn-sekunder">Unduh Template Nilai Ulangan CSV</button>
+            <button type="button" id="btn-file-nilai-ulangan" class="btn-sekunder">Pilih File CSV</button>
+            <input type="file" id="input-file-nilai-ulangan" accept=".csv,text/csv,text/plain" hidden />
+          </div>
+        </div>
+        <div class="panel-impor-top">
+          <label class="inline-label">
+            Target Ulangan:
+            <select id="select-target-ulangan"></select>
+          </label>
+          <label class="inline-label">
+            Tanggal Ulangan:
+            <input type="date" id="input-tgl-impor-ulangan" />
+          </label>
+        </div>
+        <p class="catatan-aturan">
+          Tempel hasil ekspor Google Form / Excel (contoh: <code>Aditya Pratama,85</code> atau <code>18 / 20</code>). Jika judul/nama file mengandung nama bab, target otomatis menyesuaikan.
+        </p>
+        <textarea
+          id="textarea-impor-ulangan"
+          class="excel-textarea"
+          rows="6"
+          placeholder="Aditya Pratama,85&#10;Aulia Rahma,90&#10;Bagas Saputra,72"
+        ></textarea>
+        <div class="excel-controls">
+          <span class="catatan-aturan">Nilai masuk ke bab terpilih beserta tanggalnya.</span>
+          <button type="button" id="btn-terapkan-nilai-ulangan" class="btn-utama">Terapkan Nilai Ulangan</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HALAMAN 5: CAPAIAN & REKAP -->
+    <section class="card page-section hidden" data-page-section="capaian">
+      <div class="card-top">
+        <h2>Capaian, Kekurangan &amp; Riwayat Sesi</h2>
+        <label class="inline-label">
+          KKM Ulangan
+          <input type="number" id="kkm-input" min="0" max="100" value="75" />
+        </label>
+      </div>
+      <p class="catatan-aturan">
+        Ringkasan ketuntasan tugas, rata-rata ulangan semua bab, selisih ke KKM, dan pencatatan sesi.
+      </p>
+      <div id="daftar-capaian" class="daftar-siswa"></div>
+
+      <div class="footer-card footer-inline">
+        <div>
+          <div id="info-riwayat" class="info-riwayat">Pertemuan tersimpan: 0 • Arsip periode: 0</div>
+          <div id="status-simpan" class="status-simpan">Draft tersimpan otomatis di perangkat ini.</div>
+        </div>
+        <button type="button" id="btn-simpan-sesi" class="btn-utama btn-simpan">
+          Simpan Sesi &amp; Catat Riwayat
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal-reset-data" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="judul-modal-reset">
+    <div class="modal-card">
+      <h2 id="judul-modal-reset">Reset Data Awal?</h2>
+      <p class="catatan-aturan">
+        Tindakan ini akan menghapus data aktif di browser (absensi, tugas, nilai ulangan, dan riwayat sesi). Pastikan kamu sudah klik <strong>Ekspor Backup JSON</strong> jika ingin menyimpannya.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="btn-batal-reset" class="btn-sekunder">Batal</button>
+        <button type="button" id="btn-konfirmasi-reset" class="btn-utama btn-bahaya">Ya, Reset Data Awal</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
