@@ -14,6 +14,43 @@ const CLOUD_CONFIG = {
   slotId: "unnas_class_utama"
 };
 
+const SYNC_TIME_KEYS = {
+  push: "unnas_class_last_push",
+  pull: "unnas_class_last_pull"
+};
+
+function catatWaktuSync(tipe) {
+  if (!SYNC_TIME_KEYS[tipe]) return;
+  localStorage.setItem(SYNC_TIME_KEYS[tipe], new Date().toISOString());
+  renderWaktuSync();
+}
+
+function formatJamSync(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function renderWaktuSync() {
+  let el = document.getElementById("info-last-sync");
+  if (!el && badgeSync?.parentElement) {
+    el = document.createElement("span");
+    el.id = "info-last-sync";
+    el.className = "status-pill";
+    badgeSync.parentElement.appendChild(el);
+  }
+  if (!el) return;
+  const pushTxt = formatJamSync(localStorage.getItem(SYNC_TIME_KEYS.push));
+  const pullTxt = formatJamSync(localStorage.getItem(SYNC_TIME_KEYS.pull));
+  el.textContent = `Push: ${pushTxt} · Pull: ${pullTxt}`;
+}
+
 const dataAwal = {
   version: SCHEMA_VERSION,
   halamanAktif: "absensi",
