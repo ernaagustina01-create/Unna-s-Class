@@ -6,7 +6,7 @@ const LEGACY_KEYS = [
 ];
 const PENDING_PUSH_KEY = "unnas_class_pending_push";
 const DEVICE_ID_KEY = "unnas_class_device_id";
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const CLOUD_CONFIG = {
   endpointUrl: "https://script.google.com/macros/s/AKfycbxuL2f6okFFvvGJUSukloXLrLjYzEXmeBopgT2KwO2vJeZO7mkHvmEwVUwzBXNuQMh9/exec",
@@ -82,7 +82,8 @@ const dataAwal = {
     { id: 1, no: "01", nama: "Aditya Pratama", status: "H", catatanAbsen: "", statusTugas: {}, nilaiUlangan: {}, tanggalUlangan: {}, riwayatRataUlangan: [] },
     { id: 2, no: "02", nama: "Aulia Rahma", status: "H", catatanAbsen: "", statusTugas: {}, nilaiUlangan: {}, tanggalUlangan: {}, riwayatRataUlangan: [] },
     { id: 3, no: "03", nama: "Bagas Saputra", status: "H", catatanAbsen: "", statusTugas: {}, nilaiUlangan: {}, tanggalUlangan: {}, riwayatRataUlangan: [] }
-  ]
+  ],
+  dataKelas: {}
 };
 
 function salinDataAwal() {
@@ -106,6 +107,87 @@ function getDeviceId() {
     localStorage.setItem(DEVICE_ID_KEY, id);
   }
   return id;
+}
+
+function buatKunciKelas(konteks = state?.konteks) {
+  const kelas = String(konteks?.kelas || "default").trim();
+  const mapel = String(konteks?.mapel || "default").trim();
+  const periode = String(konteks?.periode || "default").trim();
+  return `${periode}__${mapel}__${kelas}`;
+}
+
+function ambilSnapshotKelasDariState(s) {
+  return {
+    tugasMaster: JSON.parse(JSON.stringify(s.tugasMaster || [])),
+    ulanganMaster: JSON.parse(JSON.stringify(s.ulanganMaster || [])),
+    riwayatSesi: JSON.parse(JSON.stringify(s.riwayatSesi || [])),
+    siswa: JSON.parse(JSON.stringify(s.siswa || []))
+  };
+}
+
+function terapkanSnapshotKelasKeState(s, snap) {
+  const dasar = salinDataAwal();
+  s.tugasMaster = Array.isArray(snap?.tugasMaster) && snap.tugasMaster.length
+    ? JSON.parse(JSON.stringify(snap.tugasMaster))
+    : JSON.parse(JSON.stringify(dasar.tugasMaster));
+  s.ulanganMaster = Array.isArray(snap?.ulanganMaster) && snap.ulanganMaster.length
+    ? JSON.parse(JSON.stringify(snap.ulanganMaster))
+    : JSON.parse(JSON.stringify(dasar.ulanganMaster));
+  s.riwayatSesi = Array.isArray(snap?.riwayatSesi)
+    ? JSON.parse(JSON.stringify(snap.riwayatSesi))
+    : [];
+  s.siswa = Array.isArray(snap?.siswa)
+    ? JSON.parse(JSON.stringify(snap.siswa))
+    : [];
+}
+
+function normalisasiDaftarSiswa(rawSiswa, ulanganMaster, fallbackSiswa) {
+  if (!Array.isArray(rawSiswa)) return JSON.parse(JSON.stringify(fallbackSiswa));
+  return rawSiswa.map((s, idx) => {
+    const rawTugas = s.statusTugas && typeof s.statusTugas === "object" ? s.statusTugas : {};
+    const statusTugas = {};
+    Object.keys(rawTugas).forEach((k) => {
+      const entry = rawTugas[k] || {};
+      const status = ["belum", "selesai", "telat"].includes(entry.status) ? entry.status : "belum";
+      statusTugas[k] = {
+        status,
+        tanggalSelesai: entry.tanggalSelesai ? String(entry.tanggalSelesai) : ""
+      };
+    });
+
+    const rawUlangan = s.nilaiUlangan && typeof s.nilaiUlangan === "object" ? s.nilaiUlangan : {};
+    const nilaiUlangan = {};
+    Object.keys(rawUlangan).forEach((k) => {
+      nilaiUlangan[k] = rawUlangan[k] === undefined || rawUlangan[k] === null ? "" : String(rawUlangan[k]);
+    });
+    if (Object.keys(nilaiUlangan).length === 0 && s.ulangan !== undefined && s.ulangan !== "") {
+      nilaiUlangan[ulanganMaster[0].id] = String(s.ulangan);
+    }
+
+    const rawTglUlangan = s.tanggalUlangan && typeof s.tanggalUlangan === "object" ? s.tanggalUlangan : {};
+    const tanggalUlangan = {};
+    Object.keys(rawTglUlangan).forEach((k) => {
+      tanggalUlangan[k] = rawTglUlangan[k] ? String(rawTglUlangan[k]) : "";
+    });
+
+    const riwayatRata = Array.isArray(s.riwayatRataUlangan)
+      ? s.riwayatRataUlangan.map((n) => Number(n)).filter((n) => !Number.isNaN(n))
+      : (Array.isArray(s.riwayatUlangan)
+          ? s.riwayatUlangan.map((n) => Number(n)).filter((n) => !Number.isNaN(n))
+          : []);
+
+    return {
+      id: s.id ?? idx + 1,
+      no: String(s.no ?? String(idx + 1).padStart(2, "0")),
+      nama: String(s.nama ?? `Siswa ${idx + 1}`),
+      status: ["H", "S", "I", "A"].includes(s.status) ? s.status : "H",
+      catatanAbsen: String(s.catatanAbsen ?? ""),
+      statusTugas,
+      nilaiUlangan,
+      tanggalUlangan,
+      riwayatRataUlangan: riwayatRata
+    };
+  });
 }
 
 function normalisasiState(parsed) {
@@ -148,53 +230,46 @@ function normalisasiState(parsed) {
       }))
     : dasar.ulanganMaster;
 
-  const siswaValid = Array.isArray(parsed.siswa)
-    ? parsed.siswa.map((s, idx) => {
-        const rawTugas = s.statusTugas && typeof s.statusTugas === "object" ? s.statusTugas : {};
-        const statusTugas = {};
-        Object.keys(rawTugas).forEach((k) => {
-          const entry = rawTugas[k] || {};
-          const status = ["belum", "selesai", "telat"].includes(entry.status) ? entry.status : "belum";
-          statusTugas[k] = {
-            status,
-            tanggalSelesai: entry.tanggalSelesai ? String(entry.tanggalSelesai) : ""
-          };
-        });
+  const siswaValid = normalisasiDaftarSiswa(parsed.siswa, ulanganMaster, dasar.siswa);
+  const riwayatSesiValid = Array.isArray(parsed.riwayatSesi) ? parsed.riwayatSesi : [];
 
-        const rawUlangan = s.nilaiUlangan && typeof s.nilaiUlangan === "object" ? s.nilaiUlangan : {};
-        const nilaiUlangan = {};
-        Object.keys(rawUlangan).forEach((k) => {
-          nilaiUlangan[k] = rawUlangan[k] === undefined || rawUlangan[k] === null ? "" : String(rawUlangan[k]);
-        });
-        if (Object.keys(nilaiUlangan).length === 0 && s.ulangan !== undefined && s.ulangan !== "") {
-          nilaiUlangan[ulanganMaster[0].id] = String(s.ulangan);
-        }
+  const dataKelasMerged = {};
+  if (parsed.dataKelas && typeof parsed.dataKelas === "object") {
+    Object.keys(parsed.dataKelas).forEach((k) => {
+      const snap = parsed.dataKelas[k] || {};
+      const tMaster = Array.isArray(snap.tugasMaster) && snap.tugasMaster.length > 0
+        ? snap.tugasMaster.map((t, idx) => ({
+            id: String(t.id ?? `t_${idx + 1}`),
+            judul: String(t.judul ?? `Tugas ${idx + 1}`),
+            tanggalTugas: String(t.tanggalTugas ?? konteksMerged.tanggal)
+          }))
+        : JSON.parse(JSON.stringify(tugasMaster));
+      const uMaster = Array.isArray(snap.ulanganMaster) && snap.ulanganMaster.length > 0
+        ? snap.ulanganMaster.map((u, idx) => ({
+            id: String(u.id ?? `u_${idx + 1}`),
+            judul: String(u.judul ?? `Ulangan Bab ${idx + 1}`)
+          }))
+        : JSON.parse(JSON.stringify(ulanganMaster));
+      dataKelasMerged[k] = {
+        tugasMaster: tMaster,
+        ulanganMaster: uMaster,
+        riwayatSesi: Array.isArray(snap.riwayatSesi) ? snap.riwayatSesi : [],
+        siswa: normalisasiDaftarSiswa(snap.siswa, uMaster, [])
+      };
+    });
+  }
 
-        const rawTglUlangan = s.tanggalUlangan && typeof s.tanggalUlangan === "object" ? s.tanggalUlangan : {};
-        const tanggalUlangan = {};
-        Object.keys(rawTglUlangan).forEach((k) => {
-          tanggalUlangan[k] = rawTglUlangan[k] ? String(rawTglUlangan[k]) : "";
-        });
+  const kunciAktif = `${konteksMerged.periode}__${konteksMerged.mapel}__${konteksMerged.kelas}`;
+  if (!dataKelasMerged[kunciAktif]) {
+    dataKelasMerged[kunciAktif] = {
+      tugasMaster: JSON.parse(JSON.stringify(tugasMaster)),
+      ulanganMaster: JSON.parse(JSON.stringify(ulanganMaster)),
+      riwayatSesi: JSON.parse(JSON.stringify(riwayatSesiValid)),
+      siswa: JSON.parse(JSON.stringify(siswaValid))
+    };
+  }
 
-        const riwayatRata = Array.isArray(s.riwayatRataUlangan)
-          ? s.riwayatRataUlangan.map((n) => Number(n)).filter((n) => !Number.isNaN(n))
-          : (Array.isArray(s.riwayatUlangan)
-              ? s.riwayatUlangan.map((n) => Number(n)).filter((n) => !Number.isNaN(n))
-              : []);
-
-        return {
-          id: s.id ?? idx + 1,
-          no: String(s.no ?? String(idx + 1).padStart(2, "0")),
-          nama: String(s.nama ?? `Siswa ${idx + 1}`),
-          status: ["H", "S", "I", "A"].includes(s.status) ? s.status : "H",
-          catatanAbsen: String(s.catatanAbsen ?? ""),
-          statusTugas,
-          nilaiUlangan,
-          tanggalUlangan,
-          riwayatRataUlangan: riwayatRata
-        };
-      })
-    : dasar.siswa;
+  const aktifSnap = dataKelasMerged[kunciAktif];
 
   return {
     version: SCHEMA_VERSION,
@@ -205,11 +280,12 @@ function normalisasiState(parsed) {
     konteks: konteksMerged,
     masterKonteks,
     kkm: clamp0100(Number(parsed.kkm ?? dasar.kkm) || 0),
-    tugasMaster,
-    ulanganMaster,
-    riwayatSesi: Array.isArray(parsed.riwayatSesi) ? parsed.riwayatSesi : [],
+    tugasMaster: aktifSnap.tugasMaster,
+    ulanganMaster: aktifSnap.ulanganMaster,
+    riwayatSesi: aktifSnap.riwayatSesi,
     riwayatArsip: Array.isArray(parsed.riwayatArsip) ? parsed.riwayatArsip : [],
-    siswa: siswaValid
+    siswa: aktifSnap.siswa,
+    dataKelas: dataKelasMerged
   };
 }
 
@@ -248,6 +324,10 @@ function setPendingPush(nilai) {
 function simpanState() {
   state.updatedAt = new Date().toISOString();
   state.updatedBy = getDeviceId();
+  if (!state.dataKelas || typeof state.dataKelas !== "object") {
+    state.dataKelas = {};
+  }
+  state.dataKelas[buatKunciKelas(state.konteks)] = ambilSnapshotKelasDariState(state);
   tulisStateLokalSaja();
   setPendingPush(true);
 }
@@ -1102,6 +1182,7 @@ function renderSemua() {
   renderCapaian();
   renderFooterInfo();
   renderIndikatorCloud();
+  renderWaktuSync();
 }
 
 // Sinkronisasi Semi-Online (Google Sheets via Apps Script)
@@ -1113,6 +1194,8 @@ async function pushCloud() {
   try {
     state.updatedAt = new Date().toISOString();
     state.updatedBy = getDeviceId();
+    state.dataKelas = state.dataKelas || {};
+    state.dataKelas[buatKunciKelas(state.konteks)] = ambilSnapshotKelasDariState(state);
 
     const res = await fetch(CLOUD_CONFIG.endpointUrl, {
       method: "POST",
@@ -1394,12 +1477,31 @@ btnUnduhTemplateCsvEl?.addEventListener("click", () => {
 // Konteks & KKM
 [periodeEl, kelasEl, mapelEl, tanggalEl].forEach((el) => {
   el?.addEventListener("change", () => {
+    const kunciLama = buatKunciKelas(state.konteks);
+    state.dataKelas = state.dataKelas || {};
+    state.dataKelas[kunciLama] = ambilSnapshotKelasDariState(state);
+
     state.konteks.periode = periodeEl?.value ?? state.konteks.periode;
     state.konteks.kelas = kelasEl?.value ?? state.konteks.kelas;
     state.konteks.mapel = mapelEl?.value ?? state.konteks.mapel;
     state.konteks.tanggal = tanggalEl?.value ?? state.konteks.tanggal;
+
+    const kunciBaru = buatKunciKelas(state.konteks);
+    if (state.dataKelas[kunciBaru]) {
+      terapkanSnapshotKelasKeState(state, state.dataKelas[kunciBaru]);
+    } else {
+      const dasar = salinDataAwal();
+      terapkanSnapshotKelasKeState(state, {
+        tugasMaster: dasar.tugasMaster,
+        ulanganMaster: dasar.ulanganMaster,
+        riwayatSesi: [],
+        siswa: []
+      });
+      state.dataKelas[kunciBaru] = ambilSnapshotKelasDariState(state);
+    }
+
     simpanState();
-    renderKonteks();
+    renderSemua();
   });
 });
 
