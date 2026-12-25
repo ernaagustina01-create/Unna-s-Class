@@ -1548,3 +1548,14 @@ window.addEventListener("offline", () => {
 
 // Inisialisasi
 renderSemua();
+renderWaktuSync();
+
+const btnPush = document.getElementById("btn-push-cloud");
+const btnPull = document.getElementById("btn-pull-cloud");
+
+btnPush?.addEventListener("click", () => {
+  setTimeout(() => catatWaktuSync("push"), 1200);
+});
+btnPull?.addEventListener("click", () => {
+  setTimeout(() => catatWaktuSync("pull"), 1200);
+});
