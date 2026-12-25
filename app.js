@@ -1321,11 +1321,18 @@ tabButtons.forEach((btn) => btn.addEventListener("click", () => setHalaman(btn.d
 selectModeImporEl?.addEventListener("change", () => setModeImpor(selectModeImporEl.value));
 
 // Kelola Master Periode / Kelas / Mapel
+function sinkronStatusTombolMasterKonteks() {
+  const terbuka = Boolean(panelMasterKonteks && !panelMasterKonteks.classList.contains("hidden"));
+  btnToggleMasterKonteks?.classList.toggle("aktif", terbuka);
+  btnToggleMasterKonteks?.setAttribute("aria-expanded", String(terbuka));
+}
+
 btnToggleMasterKonteks?.addEventListener("click", () => {
   panelMasterKonteks?.classList.toggle("hidden");
   if (textareaMasterPeriode) textareaMasterPeriode.value = state.masterKonteks.periode.join("\n");
   if (textareaMasterKelas) textareaMasterKelas.value = state.masterKonteks.kelas.join("\n");
   if (textareaMasterMapel) textareaMasterMapel.value = state.masterKonteks.mapel.join("\n");
+  sinkronStatusTombolMasterKonteks();
 });
 
 btnSimpanMasterKonteks?.addEventListener("click", () => {
@@ -1344,6 +1351,7 @@ btnSimpanMasterKonteks?.addEventListener("click", () => {
   renderOpsiKonteks();
   renderKonteks();
   panelMasterKonteks?.classList.add("hidden");
+  sinkronStatusTombolMasterKonteks();
   statusSimpanEl.textContent = "Daftar Periode, Kelas, dan Mapel berhasil diperbarui.";
 });
 
@@ -1407,6 +1415,7 @@ btnArsipkanGantiPeriode?.addEventListener("click", () => {
   renderSemua();
   if (inputPeriodeBaru) inputPeriodeBaru.value = "";
   panelMasterKonteks?.classList.add("hidden");
+  sinkronStatusTombolMasterKonteks();
   statusSimpanEl.textContent = `Periode "${periodeLama}" diarsipkan. Aktif sekarang: "${periodeBaru}".`;
 });
 
