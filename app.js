@@ -392,6 +392,7 @@ const btnSemuaHadir = document.getElementById("btn-semua-hadir");
 const btnSimpanSesi = document.getElementById("btn-simpan-sesi");
 const btnUndoSesi = document.getElementById("btn-undo-sesi");
 const btnEksporCsv = document.getElementById("btn-ekspor-csv");
+const btnEksporCsvSemua = document.getElementById("btn-ekspor-csv-semua");
 const btnEksporJson = document.getElementById("btn-ekspor-json");
 const btnImporJson = document.getElementById("btn-impor-json");
 const inputFileJson = document.getElementById("input-file-json");
@@ -1274,7 +1275,7 @@ btnDropdownAksi?.addEventListener("click", (e) => {
   btnDropdownAksi.setAttribute("aria-expanded", String(Boolean(akanBuka)));
 });
 
-[btnEksporCsv, btnEksporJson, btnImporJson, btnPushCloud, btnPullCloud, btnUndoSesi].forEach((btn) => {
+[btnEksporCsv, btnEksporCsvSemua, btnEksporJson, btnImporJson, btnPushCloud, btnPullCloud, btnUndoSesi].forEach((btn) => {
   btn?.addEventListener("click", () => tutupDropdownAksi());
 });
 
@@ -1603,6 +1604,142 @@ btnEksporCsv?.addEventListener("click", () => {
   const namaFile = buatNamaFile("rekap-unnas-class", "csv");
   unduhFile(csvContent, namaFile, "text/csv;charset=utf-8;");
   statusSimpanEl.textContent = `Rekap CSV diekspor: ${namaFile}`;
+});
+
+function parseKunciKelas(kunci, snap) {
+  const bagian = String(kunci || "").split("__");
+  return {
+    periode: snap?.konteks?.periode || bagian[0] || state.konteks.periode || "",
+    mapel: snap?.konteks?.mapel || bagian[1] || state.konteks.mapel || "",
+    kelas: snap?.konteks?.kelas || bagian[2] || state.konteks.kelas || ""
+  };
+}
+
+function buatCsvSemuaKelas() {
+  if (!state.dataKelas || typeof state.dataKelas !== "object") {
+    state.dataKelas = {};
+  }
+  const kunciAktif = buatKunciKelas(state.konteks);
+  state.dataKelas[kunciAktif] = ambilSnapshotKelasDariState(state);
+
+  const semuaKunci = Object.keys(state.dataKelas);
+  if (semuaKunci.length === 0) return null;
+
+  const tugasUnion = [];
+  const ulanganUnion = [];
+  const seenTugas = new Set();
+  const seenUlangan = new Set();
+
+  semuaKunci.forEach((kunci) => {
+    const snap = state.dataKelas[kunci] || {};
+    (snap.tugasMaster || []).forEach((t) => {
+      if (!seenTugas.has(t.id)) {
+        seenTugas.add(t.id);
+        tugasUnion.push(t);
+      }
+    });
+    (snap.ulanganMaster || []).forEach((u) => {
+      if (!seenUlangan.has(u.id)) {
+        seenUlangan.add(u.id);
+        ulanganUnion.push(u);
+      }
+    });
+  });
+
+  const header = [
+    "Kunci Kelas",
+    "Periode",
+    "Kelas",
+    "Mapel",
+    "No",
+    "Nama",
+    "Status Absen",
+    "Catatan Absen",
+    ...tugasUnion.map((t) => t.judul),
+    "Tugas Terpenuhi",
+    "Total Tugas",
+    ...ulanganUnion.flatMap((u) => [u.judul, `${u.judul} (Tanggal)`]),
+    "Rata-Rata Ulangan"
+  ];
+
+  const rows = [header.map(escapeCsvCell).join(",")];
+
+  semuaKunci.forEach((kunci) => {
+    const snap = state.dataKelas[kunci] || {};
+    const meta = parseKunciKelas(kunci, snap);
+    const daftarSiswa = Array.isArray(snap.siswa) ? snap.siswa : [];
+    const tugasSnap = Array.isArray(snap.tugasMaster) ? snap.tugasMaster : tugasUnion;
+    const ulanganSnap = Array.isArray(snap.ulanganMaster) ? snap.ulanganMaster : ulanganUnion;
+
+    daftarSiswa.forEach((siswa) => {
+      let selesai = 0;
+      const nilaiTugasMap = new Map();
+      tugasSnap.forEach((t) => {
+        const entry = siswa.statusTugas?.[t.id] || { status: "belum", tanggalSelesai: "" };
+        if (entry.status === "selesai" || entry.status === "telat") selesai += 1;
+        const label =
+          entry.status === "selesai"
+            ? entry.tanggalSelesai ? `Selesai (${entry.tanggalSelesai})` : "Selesai"
+            : entry.status === "telat"
+              ? entry.tanggalSelesai ? `Telat (${entry.tanggalSelesai})` : "Telat"
+              : "Belum";
+        nilaiTugasMap.set(t.id, label);
+      });
+
+      const angkaUlangan = [];
+      const nilaiUlanganMap = new Map();
+      ulanganSnap.forEach((u) => {
+        const val = siswa.nilaiUlangan?.[u.id];
+        if (val !== "" && val !== undefined && !Number.isNaN(Number(val))) {
+          const skor = clamp0100(Number(val));
+          angkaUlangan.push(skor);
+          nilaiUlanganMap.set(u.id, [skor, siswa.tanggalUlangan?.[u.id] || ""]);
+        } else {
+          nilaiUlanganMap.set(u.id, ["", ""]);
+        }
+      });
+
+      const rata = angkaUlangan.length
+        ? (angkaUlangan.reduce((a, b) => a + b, 0) / angkaUlangan.length).toFixed(1)
+        : "";
+
+      const baris = [
+        kunci,
+        meta.periode,
+        meta.kelas,
+        meta.mapel,
+        siswa.no || "",
+        siswa.nama || "",
+        siswa.status || "",
+        siswa.catatanAbsen || "",
+        ...tugasUnion.map((t) => nilaiTugasMap.get(t.id) ?? ""),
+        selesai,
+        tugasSnap.length,
+        ...ulanganUnion.flatMap((u) => nilaiUlanganMap.get(u.id) ?? ["", ""]),
+        rata
+      ];
+
+      rows.push(baris.map(escapeCsvCell).join(","));
+    });
+  });
+
+  return "\uFEFF" + rows.join("\r\n");
+}
+
+btnEksporCsvSemua?.addEventListener("click", () => {
+  try {
+    const csv = buatCsvSemuaKelas();
+    if (!csv) {
+      if (statusSimpanEl) statusSimpanEl.textContent = "Belum ada data kelas untuk diekspor.";
+      return;
+    }
+    const tgl = state.konteks?.tanggal || new Date().toISOString().slice(0, 10);
+    unduhFile(csv, `rekap-semua-kelas-${tgl}.csv`, "text/csv;charset=utf-8;");
+    if (statusSimpanEl) statusSimpanEl.textContent = `Rekap CSV semua kelas diekspor (${tgl}).`;
+  } catch (err) {
+    console.error("Gagal ekspor CSV semua kelas:", err);
+    if (statusSimpanEl) statusSimpanEl.textContent = "Gagal ekspor CSV semua kelas. Cek Console (F12).";
+  }
 });
 
 btnEksporJson?.addEventListener("click", () => {
